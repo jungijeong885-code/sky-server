@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>내 하늘 3D</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#050914;--fg:#e8eefc;--card:rgba(15,22,45,.88);--ac:#7cb4ff}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#top{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+#loc{background:var(--card);padding:6px 10px;border-radius:12px;font-size:12px;line-height:1.4}
+button{pointer-events:auto;background:var(--card);color:var(--fg);border:1px solid #2c3b6b;border-radius:12px;padding:8px 12px;font-size:13px}
+#info{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.55;display:none;max-height:40%;overflow:auto}
+#info b{font-size:16px;color:var(--ac)}
+#hint{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;opacity:.7;pointer-events:none}
+</style></head><body>
+<div id="top"><div id="loc">위치 확인 중…</div><button id="gyro">📱 나침반 모드</button></div>
+<div id="info"></div><div id="hint">드래그로 둘러보기 · 천체를 탭하면 정보</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const D=Math.PI/180;
+// 행성 궤도요소 (JPL 근사식, 1800–2050): a,e,I,L,ϖ,Ω 및 세기당 변화율
+const P={
+mercury:["수성","#b9b2a8",[.38709927,.20563593,7.00497902,252.2503235,77.45779628,48.33076593],[.00000037,.00001906,-.00594749,149472.67411175,.16047689,-.12534081],"태양에 가장 가까운 행성. 고대부터 알려져 특정 발견자가 없습니다. 공전주기 88일."],
+venus:["금성","#ffe9b0",[.72333566,.00677672,3.39467605,181.9790995,131.60246718,76.67984255],[.0000039,-.00004107,-.0007889,58517.81538729,.00268329,-.27769418],"새벽·초저녁에 가장 밝은 '샛별'. 고대부터 관측되었고, 1610년 갈릴레이가 위상 변화를 관측해 지동설의 증거를 제시했습니다."],
+earth:["지구","#000",[1.00000261,.01671123,-.00001531,100.46457166,102.93768193,0],[.00000562,-.00004392,-.01294668,35999.37244981,.32327364,0],""],
+mars:["화성","#ff8a5c",[1.52371034,.0933941,1.84969142,-4.55343205,-23.94362959,49.55953891],[.00001847,.00007882,-.00813131,19140.30268499,.44441088,-.29257343],"붉은 행성. 1609년 케플러가 화성 관측으로 타원 궤도 법칙을 발견했습니다. 한국에서는 '화성(火星)'으로 불립니다."],
+jupiter:["목성","#f0d9b5",[5.202887,.04838624,1.30439695,34.39644051,14.72847983,100.47390909],[-.00011607,-.00013253,-.00183714,3034.74612775,.21252668,.20469106],"태양계 최대 행성. 1610년 갈릴레이가 4대 위성(이오·유로파·가니메데·칼리스토)을 발견했습니다."],
+saturn:["토성","#e8d28a",[9.53667594,.05386179,2.48599187,49.95424423,92.59887831,113.66242448],[-.0012506,-.00050991,.00193609,1222.49362201,-.41897216,-.28867794],"고리로 유명. 1610년 갈릴레이가 처음 관측했고, 1655년 하위헌스가 고리의 정체와 위성 타이탄을 밝혔습니다."],
+uranus:["천왕성","#9ee8ee",[19.18916464,.04725744,.77263783,313.23810451,170.9542763,74.01692503],[-.00196176,-.00004397,-.00242939,428.48202785,.40805281,.04240589],"1781년 3월 13일 영국의 윌리엄 허셜이 망원경으로 발견한, 근대 최초의 새 행성입니다."],
+neptune:["해왕성","#6a8cff",[30.06992276,.00859048,1.77004347,-55.12002969,44.96476227,131.78422574],[.00026291,.00005105,.00035372,218.45945325,-.32241464,-.00508664],"1846년 르베리에와 애덤스가 수학으로 위치를 예측했고, 같은 해 갈레가 베를린 천문대에서 실제 발견했습니다."]};
+const S=[["시리우스",6.752,-16.716,-1.46],["아크투루스",14.261,19.182,-.05],["베가(직녀)",18.616,38.784,.03],["카펠라",5.278,45.998,.08],["리겔",5.242,-8.202,.13],["프로키온",7.655,5.225,.34],["베텔게우스",5.919,7.407,.5],["알타이르(견우)",19.846,8.868,.77],["알데바란",4.599,16.509,.85],["스피카",13.42,-11.161,.97],["안타레스",16.49,-26.432,1.06],["폴룩스",7.755,28.026,1.14],["데네브",20.69,45.28,1.25],["레굴루스",10.14,11.967,1.35],["북극성",2.53,89.264,2],["두베",11.062,61.751,1.8],["메라크",11.031,56.382,2.37],["페크다",11.897,53.695,2.4],["메그레즈",12.257,57.033,3.3],["알리오트",12.9,55.96,1.77],["미자르",13.399,54.925,2.2],["알카이드",13.792,49.313,1.86]];
+const NOTE={"태양":"지구에서 약 1억 5천만 km. 절대 맨눈으로 직접 보지 마세요.","달":"지구의 유일한 자연 위성. 1609년 갈릴레이가 망원경으로 처음 지형을 상세히 관측했습니다."};
+function kep(el,r,T){const g=i=>el[i]+r[i]*T;let a=g(0),e=g(1),I=g(2)*D,L=g(3),w=g(4),O=g(5)*D;
+let M=((L-w)%360)*D,E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
+const xo=a*(Math.cos(E)-e),yo=a*Math.sqrt(1-e*e)*Math.sin(E),o=(w-g(5))*D,c=Math.cos,s=Math.sin;
+return[(c(o)*c(O)-s(o)*s(O)*c(I))*xo+(-s(o)*c(O)-c(o)*s(O)*c(I))*yo,(c(o)*s(O)+s(o)*c(O)*c(I))*xo+(-s(o)*s(O)+c(o)*c(O)*c(I))*yo,(s(o)*s(I))*xo+(c(o)*s(I))*yo]}
+const EPS=23.4393*D;
+function ecl2eq(x,y,z){return[x,y*Math.cos(EPS)-z*Math.sin(EPS),y*Math.sin(EPS)+z*Math.cos(EPS)]}
+function altaz(ra,dec,lst,lat){const H=(lst-ra)*D,d=dec*D,f=lat*D;
+const alt=Math.asin(Math.sin(d)*Math.sin(f)+Math.cos(d)*Math.cos(f)*Math.cos(H));
+const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(f)-Math.tan(d)*Math.cos(f))/D+180;return[alt/D,(az+360)%360]}
+function vec2radec(v){return[((Math.atan2(v[1],v[0])/D)+360)%360,Math.atan2(v[2],Math.hypot(v[0],v[1]))/D]}
+let lat=37.5665,lon=126.978,place="서울(기본값)";
+function compute(date){const jd=date/864e5+2440587.5,d=jd-2451545,T=d/36525;
+const lst=(((280.46061837+360.98564736629*d+lon)%360)+360)%360,out=[];
+const ep=kep(P.earth[2],P.earth[3],T);
+const add=(id,name,color,size,ra,dec,dist,note,mag)=>{const[al,az]=altaz(ra,dec,lst,lat);out.push({id,name,color,size,alt:al,az,dist,note,mag})};
+// 태양
+let g=ecl2eq(-ep[0],-ep[1],-ep[2]),rd=vec2radec(g);add("sun","태양","#ffd34d",4,rd[0],rd[1],Math.hypot(...g)+" AU",NOTE["태양"]);
+// 달
+const L=218.316+13.176396*d,M=(134.963+13.064993*d)*D,F=(93.272+13.22935*d)*D,lo=(L+6.289*Math.sin(M))*D,la=5.128*Math.sin(F)*D;
+const mv=ecl2eq(Math.cos(la)*Math.cos(lo),Math.cos(la)*Math.sin(lo),Math.sin(la));rd=vec2radec(mv);
+const phase=((L+6.289*Math.sin(M))-(Math.atan2(g[1],g[0])/D+180)+720)%360;
+add("moon","달","#e6e6e6",3.6,rd[0],rd[1],Math.round(385001-20905*Math.cos(M)).toLocaleString()+" km",NOTE["달"]+` (태양과의 각거리 ${phase.toFixed(0)}°)`);
+for(const k in P){if(k=="earth")continue;const p=kep(P[k][2],P[k][3],T);g=ecl2eq(p[0]-ep[0],p[1]-ep[1],p[2]-ep[2]);rd=vec2radec(g);
+add(k,P[k][0],P[k][1],2.4,rd[0],rd[1],Math.hypot(...g).toFixed(2)+" AU (지구 기준)",P[k][4])}
+for(const s of S)add("s"+s[0],s[0],"#cfe0ff",Math.max(.7,1.5-s[3]*.35),s[1]*15,s[2],"항성(수십~수천 광년)","밝은 별. 등급 "+s[3]+(s[0]=="북극성"?" · 거의 정북 방향, 고도가 곧 위도와 비슷합니다.":s[3]>2&&s[0]!="북극성"?" · 북두칠성의 일부입니다.":""),s[3]);
+return out.concat(EXTRA)}
+let EXTRA=[];
+// ---- 3D ----
+const R=100,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);
+scene.background=new THREE.Color(0x050914);cam.rotation.order="YXZ";
+function pos(alt,az,r){const a=alt*D,z=az*D;return new THREE.Vector3(r*Math.cos(a)*Math.sin(z),r*Math.sin(a),-r*Math.cos(a)*Math.cos(z))}
+function label(t,col){const c=document.createElement("canvas");c.width=256;c.height=64;const x=c.getContext("2d");x.font="bold 30px sans-serif";x.fillStyle=col;x.textAlign="center";x.shadowColor="#000";x.shadowBlur=6;x.fillText(t,128,42);
+const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));sp.scale.set(16,4,1);return sp}
+// 지평선·방위
+const ring=new THREE.Mesh(new THREE.RingGeometry(R*.99,R*1.0,128),new THREE.MeshBasicMaterial({color:0x3c5a9a,side:2}));ring.rotation.x=-Math.PI/2;scene.add(ring);
+const gnd=new THREE.Mesh(new THREE.CircleGeometry(R*1.2,64),new THREE.MeshBasicMaterial({color:0x0a1020,side:2}));gnd.rotation.x=-Math.PI/2;gnd.position.y=-.3;scene.add(gnd);
+[["북 N",0],["동 E",90],["남 S",180],["서 W",270]].forEach(([t,a])=>{const l=label(t,"#7cb4ff");l.position.copy(pos(4,a,R*.95));l.scale.set(20,5,1);scene.add(l)});
+for(let a=0;a<360;a+=30)for(const al of[30,60]){}
+// 천체 그룹
+let grp=new THREE.Group(),objs=[],picked=null;scene.add(grp);
+function build(){scene.remove(grp);grp=new THREE.Group();objs=[];const data=compute(Date.now());
+for(const o of data){const p=pos(o.alt,o.az,R*.92),below=o.alt<0;
+const m=new THREE.Mesh(new THREE.SphereGeometry(o.size,16,12),new THREE.MeshBasicMaterial({color:o.color,transparent:true,opacity:below?.25:1}));m.position.copy(p);
+const hit=new THREE.Mesh(new THREE.SphereGeometry(Math.max(o.size,3.5),6,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));hit.position.copy(p);hit.userData=o;
+const l=label(o.name,below?"#556":"#e8eefc");l.position.copy(p).add(new THREE.Vector3(0,o.size+2.6,0));l.scale.set(14,3.5,1);
+grp.add(m,hit,l);objs.push(hit)}
+scene.add(grp);if(picked)show(data.find(d=>d.id==picked.id))}
+function show(o){if(!o)return;picked=o;const i=document.getElementById("info");i.style.display="block";document.getElementById("hint").style.display="none";
+i.innerHTML=`<b>${o.name}</b> <span style="opacity:.7">${o.alt>=0?"지금 하늘에 보임":"지평선 아래(안 보임)"}</span><br>고도 ${o.alt.toFixed(1)}° · 방위 ${o.az.toFixed(1)}° (${["북","북동","동","남동","남","남서","서","북서"][Math.round(o.az/45)%8]})<br>거리: ${o.dist}<br>${o.note}`}
+// 조작: 드래그/핀치
+let yaw=0,pitch=.35,gyro=false,dx0,dy0,mv=0,pd=0;
+function apply(){cam.rotation.set(pitch,-yaw,0)}
+ren.domElement.addEventListener("pointerdown",e=>{dx0=e.clientX;dy0=e.clientY;mv=0});
+ren.domElement.addEventListener("pointermove",e=>{if(e.buttons==0&&e.pointerType=="mouse")return;if(dx0===undefined)return;const f=cam.fov/innerHeight*D;
+if(!gyro){yaw+=(e.clientX-dx0)*f*-1;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-dy0)*f*-1));apply()}mv+=Math.abs(e.clientX-dx0)+Math.abs(e.clientY-dy0);dx0=e.clientX;dy0=e.clientY});
+ren.domElement.addEventListener("pointerup",e=>{dx0=undefined;if(mv<8){const r=new THREE.Raycaster(),v=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);r.setFromCamera(v,cam);const h=r.intersectObjects(objs)[0];if(h)show(h.object.userData)}});
+addEventListener("wheel",e=>{cam.fov=Math.max(25,Math.min(90,cam.fov+e.deltaY*.05));cam.updateProjectionMatrix()});
+addEventListener("resize",()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+// 나침반(기기 방향) 모드
+const q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),eu=new THREE.Euler();
+function onOri(e){if(!gyro||e.alpha==null)return;let al=e.alpha;if(e.webkitCompassHeading!=null)al=360-e.webkitCompassHeading;
+eu.set(e.beta*D,al*D,-e.gamma*D,"YXZ");cam.quaternion.setFromEuler(eu).multiply(q1)}
+document.getElementById("gyro").onclick=async()=>{const b=document.getElementById("gyro");
+if(gyro){gyro=false;b.textContent="📱 나침반 모드";cam.rotation.order="YXZ";apply();return}
+try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!="granted")return}}catch(e){}
+addEventListener("deviceorientationabsolute",onOri);addEventListener("deviceorientation",onOri);gyro=true;b.textContent="✋ 손가락 모드"};
+// 위치
+function setLoc(){document.getElementById("loc").innerHTML=`📍 ${place}<br>${lat.toFixed(2)}°, ${lon.toFixed(2)}° · ${new Date().toLocaleTimeString("ko-KR")}`;build();fx()}
+let lastK="",lastFx=0;
+async function fx(){const k=lat+","+lon;if(k==lastK&&Date.now()-lastFx<20000)return;lastK=k;lastFx=Date.now();
+try{const r=await fetch("/api/objects?lat="+lat+"&lon="+lon);if(r.ok){EXTRA=await r.json();build()}}catch(e){}}
+if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;place="내 현재 위치";setLoc()},()=>{place="서울(위치 권한 없음→기본값)";setLoc()},{timeout:8000});else setLoc();
+setLoc();setInterval(setLoc,30000);
+apply();(function loop(){requestAnimationFrame(loop);ren.render(scene,cam)})();
+</script></body></html>
