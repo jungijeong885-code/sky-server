@@ -3,33 +3,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>내 하늘 3D</title>
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--bg:#050914;--fg:#e8eefc;--card:rgba(15,22,45,.88);--ac:#7cb4ff}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;touch-action:none}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--fg:#e8eefc;--card:rgba(15,22,45,.88);--ac:#7cb4ff}
+html,body{height:100%;margin:0;background:#02040c;color:var(--fg);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;touch-action:none}
 canvas{display:block;width:100%;height:100%}
-#top{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
-#loc{background:var(--card);padding:6px 10px;border-radius:12px;font-size:12px;line-height:1.4}
+#top{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 12px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#loc{background:var(--card);padding:6px 10px;border-radius:12px;font-size:12px;line-height:1.45}
 button{pointer-events:auto;background:var(--card);color:var(--fg);border:1px solid #2c3b6b;border-radius:12px;padding:8px 12px;font-size:13px}
+#chips{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 68px);padding:0 12px;display:flex;gap:6px;overflow-x:auto}
+.chip{padding:5px 10px;font-size:12px;border-radius:14px;white-space:nowrap;opacity:.55}
+.chip.on{opacity:1;border-color:var(--ac);color:#fff}
 #info{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.55;display:none;max-height:40%;overflow:auto}
 #info b{font-size:16px;color:var(--ac)}
 #hint{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;opacity:.7;pointer-events:none}
 </style></head><body>
 <div id="top"><div id="loc">위치 확인 중…</div><button id="gyro">📱 나침반 모드</button></div>
-<div id="info"></div><div id="hint">드래그로 둘러보기 · 천체를 탭하면 정보</div>
+<div id="chips"></div><div id="info"></div><div id="hint">드래그로 둘러보기 · 핀치로 확대 · 탭하면 정보 · ⏱로 시간 이동</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const D=Math.PI/180;
-// 행성 궤도요소 (JPL 근사식, 1800–2050): a,e,I,L,ϖ,Ω 및 세기당 변화율
+const D=Math.PI/180,cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 const P={
 mercury:["수성","#b9b2a8",[.38709927,.20563593,7.00497902,252.2503235,77.45779628,48.33076593],[.00000037,.00001906,-.00594749,149472.67411175,.16047689,-.12534081],"태양에 가장 가까운 행성. 고대부터 알려져 특정 발견자가 없습니다. 공전주기 88일."],
-venus:["금성","#ffe9b0",[.72333566,.00677672,3.39467605,181.9790995,131.60246718,76.67984255],[.0000039,-.00004107,-.0007889,58517.81538729,.00268329,-.27769418],"새벽·초저녁에 가장 밝은 '샛별'. 고대부터 관측되었고, 1610년 갈릴레이가 위상 변화를 관측해 지동설의 증거를 제시했습니다."],
+venus:["금성","#ffe9b0",[.72333566,.00677672,3.39467605,181.9790995,131.60246718,76.67984255],[.0000039,-.00004107,-.0007889,58517.81538729,.00268329,-.27769418],"새벽·초저녁에 가장 밝은 '샛별'. 1610년 갈릴레이가 위상 변화를 관측해 지동설의 증거를 제시했습니다."],
 earth:["지구","#000",[1.00000261,.01671123,-.00001531,100.46457166,102.93768193,0],[.00000562,-.00004392,-.01294668,35999.37244981,.32327364,0],""],
-mars:["화성","#ff8a5c",[1.52371034,.0933941,1.84969142,-4.55343205,-23.94362959,49.55953891],[.00001847,.00007882,-.00813131,19140.30268499,.44441088,-.29257343],"붉은 행성. 1609년 케플러가 화성 관측으로 타원 궤도 법칙을 발견했습니다. 한국에서는 '화성(火星)'으로 불립니다."],
+mars:["화성","#ff8a5c",[1.52371034,.0933941,1.84969142,-4.55343205,-23.94362959,49.55953891],[.00001847,.00007882,-.00813131,19140.30268499,.44441088,-.29257343],"붉은 행성. 1609년 케플러가 화성 관측으로 타원 궤도 법칙을 발견했습니다."],
 jupiter:["목성","#f0d9b5",[5.202887,.04838624,1.30439695,34.39644051,14.72847983,100.47390909],[-.00011607,-.00013253,-.00183714,3034.74612775,.21252668,.20469106],"태양계 최대 행성. 1610년 갈릴레이가 4대 위성(이오·유로파·가니메데·칼리스토)을 발견했습니다."],
 saturn:["토성","#e8d28a",[9.53667594,.05386179,2.48599187,49.95424423,92.59887831,113.66242448],[-.0012506,-.00050991,.00193609,1222.49362201,-.41897216,-.28867794],"고리로 유명. 1610년 갈릴레이가 처음 관측했고, 1655년 하위헌스가 고리의 정체와 위성 타이탄을 밝혔습니다."],
-uranus:["천왕성","#9ee8ee",[19.18916464,.04725744,.77263783,313.23810451,170.9542763,74.01692503],[-.00196176,-.00004397,-.00242939,428.48202785,.40805281,.04240589],"1781년 3월 13일 영국의 윌리엄 허셜이 망원경으로 발견한, 근대 최초의 새 행성입니다."],
-neptune:["해왕성","#6a8cff",[30.06992276,.00859048,1.77004347,-55.12002969,44.96476227,131.78422574],[.00026291,.00005105,.00035372,218.45945325,-.32241464,-.00508664],"1846년 르베리에와 애덤스가 수학으로 위치를 예측했고, 같은 해 갈레가 베를린 천문대에서 실제 발견했습니다."]};
-const S=[["시리우스",6.752,-16.716,-1.46],["아크투루스",14.261,19.182,-.05],["베가(직녀)",18.616,38.784,.03],["카펠라",5.278,45.998,.08],["리겔",5.242,-8.202,.13],["프로키온",7.655,5.225,.34],["베텔게우스",5.919,7.407,.5],["알타이르(견우)",19.846,8.868,.77],["알데바란",4.599,16.509,.85],["스피카",13.42,-11.161,.97],["안타레스",16.49,-26.432,1.06],["폴룩스",7.755,28.026,1.14],["데네브",20.69,45.28,1.25],["레굴루스",10.14,11.967,1.35],["북극성",2.53,89.264,2],["두베",11.062,61.751,1.8],["메라크",11.031,56.382,2.37],["페크다",11.897,53.695,2.4],["메그레즈",12.257,57.033,3.3],["알리오트",12.9,55.96,1.77],["미자르",13.399,54.925,2.2],["알카이드",13.792,49.313,1.86]];
-const NOTE={"태양":"지구에서 약 1억 5천만 km. 절대 맨눈으로 직접 보지 마세요.","달":"지구의 유일한 자연 위성. 1609년 갈릴레이가 망원경으로 처음 지형을 상세히 관측했습니다."};
+uranus:["천왕성","#9ee8ee",[19.18916464,.04725744,.77263783,313.23810451,170.9542763,74.01692503],[-.00196176,-.00004397,-.00242939,428.48202785,.40805281,.04240589],"1781년 3월 13일 영국의 윌리엄 허셜이 발견한, 근대 최초의 새 행성입니다."],
+neptune:["해왕성","#6a8cff",[30.06992276,.00859048,1.77004347,-55.12002969,44.96476227,131.78422574],[.00026291,.00005105,.00035372,218.45945325,-.32241464,-.00508664],"1846년 르베리에와 애덤스가 수학으로 위치를 예측했고, 같은 해 갈레가 베를린에서 실제 발견했습니다."]};
+// 별: 이름 적경(시) 적위(°) 등급
+const ST=("베텔게우스 5.919 7.407 .5;리겔 5.242 -8.202 .13;벨라트릭스 5.419 6.35 1.64;사이프 5.796 -9.67 2.06;알니타크 5.679 -1.943 1.77;알닐람 5.604 -1.202 1.69;민타카 5.533 -.299 2.23;메이사 5.585 9.934 3.4;"
++"두베 11.062 61.751 1.8;메라크 11.031 56.382 2.37;페크다 11.897 53.695 2.4;메그레즈 12.257 57.033 3.3;알리오트 12.9 55.96 1.77;미자르 13.399 54.925 2.2;알카이드 13.792 49.313 1.86;"
++"쉐다르 .675 56.537 2.24;카프 .153 59.15 2.27;감마카시오페이아 .945 60.717 2.47;룩바 1.43 60.235 2.68;세긴 1.907 63.67 3.37;"
++"데네브 20.69 45.28 1.25;사드르 20.37 40.257 2.2;알비레오 19.512 27.96 3.1;기에나 20.77 33.97 2.46;델타백조 19.75 45.131 2.9;"
++"레굴루스 10.139 11.967 1.35;알기에바 10.333 19.842 2.6;조스마 11.235 20.524 2.56;데네볼라 11.818 14.572 2.14;아드하페라 10.278 23.417 3.4;라살라스 9.879 26.007 2.97;체르탄 11.237 15.43 3.3;"
++"안타레스 16.49 -26.432 1.06;쥬바 16.005 -22.622 2.3;그라피아스 16.091 -19.805 2.6;파이전갈 15.981 -26.114 2.9;시그마전갈 16.353 -25.593 2.9;엡실론전갈 16.836 -34.293 2.3;샤울라 17.56 -37.104 1.62;레사스 17.512 -37.296 2.7;사르가스 17.622 -42.998 1.86;카파전갈 17.708 -39.03 2.4;"
++"베가(직녀) 18.616 38.784 .03;셸리악 18.835 33.363 3.5;술라파트 18.982 32.69 3.25;델타거문고 18.908 36.899 4.2;제타거문고 18.746 37.605 4.3;"
++"알타이르(견우) 19.846 8.868 .77;타라제드 19.771 10.613 2.72;알샤인 19.922 6.407 3.7;"
++"알데바란 4.599 16.509 .85;엘나트 5.438 28.608 1.65;제타황소 5.627 21.143 3;아인 4.477 19.18 3.5;"
++"카스토르 7.577 31.889 1.58;폴룩스 7.755 28.026 1.14;알헤나 6.629 16.399 1.9;메부타 6.732 25.131 3;테자트 6.383 22.514 2.9;"
++"북극성 2.53 89.264 2;코카브 14.845 74.156 2.1;페르카드 15.345 71.834 3;일디운 17.537 86.586 4.3;엡실론작은곰 16.766 82.037 4.2;제타작은곰 15.734 77.795 4.3;에타작은곰 16.292 75.755 5;"
++"시리우스 6.752 -16.716 -1.46;미르자 6.378 -17.956 2;아다라 6.977 -28.972 1.5;웨젠 7.14 -26.393 1.8;알루드라 7.402 -29.303 2.4;"
++"아크투루스 14.261 19.182 -.05;이자르 14.75 27.074 2.4;네카르 15.032 40.391 3.5;세긴누스 14.535 38.308 3;무프리드 13.911 18.398 2.7;"
++"카펠라 5.278 45.998 .08;메나리난 5.992 44.948 1.9;마하심 5.995 37.213 2.6;하살레 4.95 33.166 2.7;"
++"마르카브 23.079 15.205 2.5;쉬트 23.063 28.083 2.4;알게닙 .22 15.184 2.8;알페라츠 .139 29.091 2.1;미라크 1.162 35.621 2.05;알마크 2.065 42.33 2.1;"
++"프로키온 7.655 5.225 .34;스피카 13.42 -11.161 .97;포말하우트 22.961 -29.622 1.16;함말 2.12 23.462 2;디프다 .727 -17.987 2").split(";").map(s=>{const a=s.split(" ");return{n:a[0],ra:+a[1]*15,dec:+a[2],mag:+a[3]}});
+const CON=("오리온:메이사-베텔게우스-알니타크-사이프;메이사-벨라트릭스-민타카-리겔;알니타크-알닐람-민타카/북두칠성:두베-메라크-페크다-메그레즈-두베;메그레즈-알리오트-미자르-알카이드/카시오페이아:카프-쉐다르-감마카시오페이아-룩바-세긴/백조:데네브-사드르-알비레오;델타백조-사드르-기에나/사자:레굴루스-알기에바-아드하페라-라살라스;알기에바-조스마-데네볼라-체르탄-조스마/전갈:그라피아스-쥬바-파이전갈-시그마전갈-안타레스-엡실론전갈-사르가스-카파전갈-샤울라-레사스/거문고:베가-제타거문고-델타거문고-술라파트-셸리악-제타거문고/독수리:타라제드-알타이르-알샤인/황소:아인-알데바란-제타황소;알데바란-엘나트/쌍둥이:카스토르-메부타-테자트;폴룩스-알헤나;카스토르-폴룩스/작은곰:북극성-일디운-엡실론작은곰-제타작은곰-에타작은곰-페르카드-코카브-제타작은곰/큰개:시리우스-미르자;시리우스-웨젠-아다라;웨젠-알루드라/목동:무프리드-아크투루스-이자르-세긴누스-네카르/마차부:카펠라-메나리난-마하심-엘나트-하살레-카펠라/페가수스:알페라츠-쉬트-마르카브-알게닙-알페라츠/안드로메다:알페라츠-미라크-알마크").split("/").map(x=>{const[n,c]=x.split(":");return{n,ch:c.split(";").map(y=>y.split("-"))}});
+const CONOF={};CON.forEach(c=>c.ch.forEach(h=>h.forEach(s=>{if(!CONOF[s])CONOF[s]=c.n})));
+const NOTE={sun:"지구에서 약 1억 5천만 km. 절대 맨눈으로 직접 보지 마세요.",moon:"지구의 유일한 자연 위성. 1609년 갈릴레이가 망원경으로 처음 지형을 상세히 관측했습니다."};
 function kep(el,r,T){const g=i=>el[i]+r[i]*T;let a=g(0),e=g(1),I=g(2)*D,L=g(3),w=g(4),O=g(5)*D;
 let M=((L-w)%360)*D,E=M;for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
 const xo=a*(Math.cos(E)-e),yo=a*Math.sqrt(1-e*e)*Math.sin(E),o=(w-g(5))*D,c=Math.cos,s=Math.sin;
@@ -40,69 +60,119 @@ function altaz(ra,dec,lst,lat){const H=(lst-ra)*D,d=dec*D,f=lat*D;
 const alt=Math.asin(Math.sin(d)*Math.sin(f)+Math.cos(d)*Math.cos(f)*Math.cos(H));
 const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(f)-Math.tan(d)*Math.cos(f))/D+180;return[alt/D,(az+360)%360]}
 function vec2radec(v){return[((Math.atan2(v[1],v[0])/D)+360)%360,Math.atan2(v[2],Math.hypot(v[0],v[1]))/D]}
-let lat=37.5665,lon=126.978,place="서울(기본값)";
+// 은하수: 은하좌표(l,b) → 적도좌표. 별 분포를 근사한 점들 (실제 밴드 위치)
+function gal2eq(l,b){const dG=27.12825*D,lN=122.93192*D,k=lN-l,sd=Math.sin(b)*Math.sin(dG)+Math.cos(b)*Math.cos(dG)*Math.cos(k);
+return[(192.85948+Math.atan2(Math.cos(b)*Math.sin(k),Math.sin(b)*Math.cos(dG)-Math.cos(b)*Math.sin(dG)*Math.cos(k))/D+720)%360,Math.asin(sd)/D]}
+const MW=(()=>{let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647,a=[];
+for(let i=0;i<4500;i++){const l=r()*360,b=(r()+r()+r()+r()-2)*12,lw=((l+180)%360)-180,k=.2+.8*Math.exp(-Math.pow(lw/55,2));a.push(gal2eq(l*D,b*D).concat(k*(.4+.6*r())))}return a})();
+let lat=37.5665,lon=126.978,place="서울(기본값)",EXTRA=[];
 function compute(date){const jd=date/864e5+2440587.5,d=jd-2451545,T=d/36525;
-const lst=(((280.46061837+360.98564736629*d+lon)%360)+360)%360,out=[];
+const lst=(((280.46061837+360.98564736629*d+lon)%360)+360)%360,out=[],st={};
 const ep=kep(P.earth[2],P.earth[3],T);
-const add=(id,name,color,size,ra,dec,dist,note,mag)=>{const[al,az]=altaz(ra,dec,lst,lat);out.push({id,name,color,size,alt:al,az,dist,note,mag})};
-// 태양
-let g=ecl2eq(-ep[0],-ep[1],-ep[2]),rd=vec2radec(g);add("sun","태양","#ffd34d",4,rd[0],rd[1],Math.hypot(...g)+" AU",NOTE["태양"]);
-// 달
-const L=218.316+13.176396*d,M=(134.963+13.064993*d)*D,F=(93.272+13.22935*d)*D,lo=(L+6.289*Math.sin(M))*D,la=5.128*Math.sin(F)*D;
+const add=(id,name,color,kind,ra,dec,dist,note,ex)=>{const[al,az]=altaz(ra,dec,lst,lat),o=Object.assign({id,name,color,kind,alt:al,az,dist,note},ex);out.push(o);return o};
+let g=ecl2eq(-ep[0],-ep[1],-ep[2]),rd=vec2radec(g);
+const sun=add("sun","태양","#ffd34d","sun",rd[0],rd[1],"약 1.0 AU",NOTE.sun);
+const sunLon=(Math.atan2(-ep[1],-ep[0])/D+360)%360;
+const L0=218.316+13.176396*d,M=(134.963+13.064993*d)*D,F=(93.272+13.22935*d)*D,mlon=L0+6.289*Math.sin(M),lo=mlon*D,la=5.128*Math.sin(F)*D;
 const mv=ecl2eq(Math.cos(la)*Math.cos(lo),Math.cos(la)*Math.sin(lo),Math.sin(la));rd=vec2radec(mv);
-const phase=((L+6.289*Math.sin(M))-(Math.atan2(g[1],g[0])/D+180)+720)%360;
-add("moon","달","#e6e6e6",3.6,rd[0],rd[1],Math.round(385001-20905*Math.cos(M)).toLocaleString()+" km",NOTE["달"]+` (태양과의 각거리 ${phase.toFixed(0)}°)`);
+const e=((mlon-sunLon)%360+360)%360,ill=Math.round((1-Math.cos(e*D))/2*100);
+add("moon","달","#e6e6e6","moon",rd[0],rd[1],Math.round(385001-20905*Math.cos(M)).toLocaleString()+" km",NOTE.moon+` 지금 달의 밝은 면은 약 ${ill}%입니다.`,{e});
 for(const k in P){if(k=="earth")continue;const p=kep(P[k][2],P[k][3],T);g=ecl2eq(p[0]-ep[0],p[1]-ep[1],p[2]-ep[2]);rd=vec2radec(g);
-add(k,P[k][0],P[k][1],2.4,rd[0],rd[1],Math.hypot(...g).toFixed(2)+" AU (지구 기준)",P[k][4])}
-for(const s of S)add("s"+s[0],s[0],"#cfe0ff",Math.max(.7,1.5-s[3]*.35),s[1]*15,s[2],"항성(수십~수천 광년)","밝은 별. 등급 "+s[3]+(s[0]=="북극성"?" · 거의 정북 방향, 고도가 곧 위도와 비슷합니다.":s[3]>2&&s[0]!="북극성"?" · 북두칠성의 일부입니다.":""),s[3]);
-return out.concat(EXTRA)}
-let EXTRA=[];
-// ---- 3D ----
+add(k,P[k][0],P[k][1],"planet",rd[0],rd[1],Math.hypot(...g).toFixed(2)+" AU (지구 기준)",P[k][4])}
+ST.forEach(s=>{st[s.n]=add("s"+s.n,s.n,"#cfe0ff","star",s.ra,s.dec,"항성",`밝기 ${s.mag}등급`+(CONOF[s.n]?` · ${CONOF[s.n]}자리의 별`:"")+(s.n=="북극성"?" · 거의 정북 방향이며 고도가 위도와 비슷합니다.":""),{mag:s.mag})});
+return{out,st,sunAlt:sun.alt,lst}}
+// ---------- 3D ----------
 const R=100,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
-const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);
-scene.background=new THREE.Color(0x050914);cam.rotation.order="YXZ";
-function pos(alt,az,r){const a=alt*D,z=az*D;return new THREE.Vector3(r*Math.cos(a)*Math.sin(z),r*Math.sin(a),-r*Math.cos(a)*Math.cos(z))}
-function label(t,col){const c=document.createElement("canvas");c.width=256;c.height=64;const x=c.getContext("2d");x.font="bold 30px sans-serif";x.fillStyle=col;x.textAlign="center";x.shadowColor="#000";x.shadowBlur=6;x.fillText(t,128,42);
-const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));sp.scale.set(16,4,1);return sp}
-// 지평선·방위
-const ring=new THREE.Mesh(new THREE.RingGeometry(R*.99,R*1.0,128),new THREE.MeshBasicMaterial({color:0x3c5a9a,side:2}));ring.rotation.x=-Math.PI/2;scene.add(ring);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);document.body.appendChild(ren.domElement);cam.rotation.order="YXZ";
+const domeMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color()},hor:{value:new THREE.Color()}},
+vertexShader:"varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+fragmentShader:"uniform vec3 top;uniform vec3 hor;varying vec3 p;void main(){float h=normalize(p).y;gl_FragColor=vec4(mix(hor,top,smoothstep(-.05,.55,h)),1.);}"});
+const dome=new THREE.Mesh(new THREE.SphereGeometry(180,24,16),domeMat);dome.renderOrder=-2;scene.add(dome);
 const gnd=new THREE.Mesh(new THREE.CircleGeometry(R*1.2,64),new THREE.MeshBasicMaterial({color:0x0a1020,side:2}));gnd.rotation.x=-Math.PI/2;gnd.position.y=-.3;scene.add(gnd);
+const ring=new THREE.Mesh(new THREE.RingGeometry(R*.99,R,128),new THREE.MeshBasicMaterial({color:0x4a6aa8,side:2}));ring.rotation.x=-Math.PI/2;scene.add(ring);
+const C=h=>new THREE.Color(h),NT=[C(0x02040c),C(0x0a1230)],TW=[C(0x1b2a5a),C(0xe8895a)],DY=[C(0x3d7bd0),C(0x9cc6f0)];
+function skyCol(a){const t=cl((a+18)/18,0,1),u=cl(a/8,0,1),f=i=>new THREE.Color().lerpColors(a<0?NT[i]:TW[i],a<0?TW[i]:DY[i],a<0?t:u);
+domeMat.uniforms.top.value.copy(f(0));domeMat.uniforms.hor.value.copy(f(1));gnd.material.color.copy(f(1)).multiplyScalar(.3)}
+function pos(alt,az,r){const a=alt*D,z=az*D;return new THREE.Vector3(r*Math.cos(a)*Math.sin(z),r*Math.sin(a),-r*Math.cos(a)*Math.cos(z))}
+function mkTex(draw,w=128){const c=document.createElement("canvas");c.width=c.height=w;draw(c.getContext("2d"),w);return new THREE.CanvasTexture(c)}
+const LT={};
+function label(t,col){const k=t+col;if(!LT[k]){const c=document.createElement("canvas");c.width=256;c.height=64;const x=c.getContext("2d");x.font="bold 30px sans-serif";x.fillStyle=col;x.textAlign="center";x.shadowColor="#000";x.shadowBlur=6;x.fillText(t,128,42);LT[k]=new THREE.CanvasTexture(c)}
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:LT[k],transparent:true,depthWrite:false}));s.scale.set(14,3.5,1);return s}
 [["북 N",0],["동 E",90],["남 S",180],["서 W",270]].forEach(([t,a])=>{const l=label(t,"#7cb4ff");l.position.copy(pos(4,a,R*.95));l.scale.set(20,5,1);scene.add(l)});
-for(let a=0;a<360;a+=30)for(const al of[30,60]){}
-// 천체 그룹
-let grp=new THREE.Group(),objs=[],picked=null;scene.add(grp);
-function build(){scene.remove(grp);grp=new THREE.Group();objs=[];const data=compute(Date.now());
-for(const o of data){const p=pos(o.alt,o.az,R*.92),below=o.alt<0;
-const m=new THREE.Mesh(new THREE.SphereGeometry(o.size,16,12),new THREE.MeshBasicMaterial({color:o.color,transparent:true,opacity:below?.25:1}));m.position.copy(p);
-const hit=new THREE.Mesh(new THREE.SphereGeometry(Math.max(o.size,3.5),6,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));hit.position.copy(p);hit.userData=o;
-const l=label(o.name,below?"#556":"#e8eefc");l.position.copy(p).add(new THREE.Vector3(0,o.size+2.6,0));l.scale.set(14,3.5,1);
-grp.add(m,hit,l);objs.push(hit)}
-scene.add(grp);if(picked)show(data.find(d=>d.id==picked.id))}
-function show(o){if(!o)return;picked=o;const i=document.getElementById("info");i.style.display="block";document.getElementById("hint").style.display="none";
-i.innerHTML=`<b>${o.name}</b> <span style="opacity:.7">${o.alt>=0?"지금 하늘에 보임":"지평선 아래(안 보임)"}</span><br>고도 ${o.alt.toFixed(1)}° · 방위 ${o.az.toFixed(1)}° (${["북","북동","동","남동","남","남서","서","북서"][Math.round(o.az/45)%8]})<br>거리: ${o.dist}<br>${o.note}`}
-// 조작: 드래그/핀치
-let yaw=0,pitch=.35,gyro=false,dx0,dy0,mv=0,pd=0;
+const glow=mkTex((x,w)=>{const g=x.createRadialGradient(w/2,w/2,0,w/2,w/2,w/2);g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(.12,"rgba(255,255,255,.9)");g.addColorStop(.35,"rgba(255,255,255,.25)");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,w,w)});
+function sp(tex,sc,col,op,add){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,color:col,transparent:true,opacity:op,depthWrite:false,blending:add?THREE.AdditiveBlending:THREE.NormalBlending}));s.scale.set(sc,sc,1);return s}
+const PT={};
+function planetTex(id,col){return PT[id]||(PT[id]=mkTex((x,w)=>{const c=w/2,r=w*.2;
+if(id=="saturn"){x.save();x.translate(c,c);x.rotate(-.35);x.strokeStyle="rgba(230,215,170,.75)";x.lineWidth=w*.035;x.beginPath();x.ellipse(0,0,w*.42,w*.12,0,0,7);x.stroke();x.lineWidth=w*.02;x.beginPath();x.ellipse(0,0,w*.34,w*.095,0,0,7);x.stroke();x.restore()}
+const g=x.createRadialGradient(c-r*.35,c-r*.35,r*.1,c,c,r);g.addColorStop(0,"#fff");g.addColorStop(.3,col);g.addColorStop(1,"#111");x.fillStyle=g;x.beginPath();x.arc(c,c,r,0,7);x.fill();
+if(id=="jupiter"||id=="saturn"){x.save();x.beginPath();x.arc(c,c,r,0,7);x.clip();x.globalAlpha=.25;for(let i=-4;i<=4;i++){x.fillStyle=i%2?"#8a5a3a":"#fff3d6";x.fillRect(c-r,c+i*r*.22,2*r,r*.12)}x.restore()}}))}
+const MT={};
+function moonTex(e){const k=Math.round(e/6);return MT[k]||(MT[k]=mkTex((x,w)=>{const c=w/2,r=w*.38,ee=k*6,wax=ee<180,cs=Math.cos((wax?ee:360-ee)*D);
+x.fillStyle="#2b303b";x.beginPath();x.arc(c,c,r,0,7);x.fill();x.save();if(!wax){x.translate(w,0);x.scale(-1,1)}
+x.beginPath();x.arc(c,c,r,-Math.PI/2,Math.PI/2,false);x.ellipse(c,c,Math.abs(r*cs),r,0,Math.PI/2,-Math.PI/2,cs>0);x.closePath();x.fillStyle="#efeee6";x.fill();x.restore();
+x.save();x.beginPath();x.arc(c,c,r,0,7);x.clip();x.globalAlpha=.12;x.fillStyle="#555";[[.1,-.2,.2],[-.3,.1,.25],[.25,.3,.15],[-.1,-.4,.12],[.4,-.1,.1]].forEach(q=>{x.beginPath();x.arc(c+q[0]*r,c+q[1]*r,q[2]*r,0,7);x.fill()});x.restore()}))}
+// 은하수 포인트
+const mwGeo=new THREE.BufferGeometry();mwGeo.setAttribute("position",new THREE.BufferAttribute(new Float32Array(MW.length*3),3));
+mwGeo.setAttribute("color",new THREE.BufferAttribute(new Float32Array(MW.flatMap(m=>[m[2]*.55,m[2]*.65,m[2]*.9])),3));
+const mw=new THREE.Points(mwGeo,new THREE.PointsMaterial({size:4,map:glow,vertexColors:true,transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));mw.frustumCulled=false;scene.add(mw);
+const grp=new THREE.Group();scene.add(grp);let objs=[],picked=null;
+const L={ds:1,con:1,mw:1,sat:1,ast:1,sl:0};let TO=0;const EX=()=>TO?[]:EXTRA;
+const layerOf=o=>o.kind=="starlink"?"sl":["sat","iss","kr"].includes(o.kind)?"sat":["asteroid","comet","dwarf"].includes(o.kind)?"ast":null;
+const SZ={iss:4,kr:3.6,sat:2.6,asteroid:2.8,comet:3.6,dwarf:3,starlink:1.5};
+function addObj(o,nf){const p=pos(o.alt,o.az,R*.92),k=o.kind;let s;
+if(k=="sun"){const gl=sp(glow,28,0xffd34d,.9,1);gl.position.copy(p);grp.add(gl);s=sp(glow,8,0xffffff,1,1)}
+else if(k=="moon")s=sp(moonTex(o.e),7.5,0xffffff,1,0);
+else if(k=="planet"){s=sp(planetTex(o.id,o.color),o.id=="saturn"?10:6.5,0xffffff,1,0);const gl=sp(glow,7,new THREE.Color(o.color),.45,1);gl.position.copy(p);grp.add(gl)}
+else if(k=="star")s=sp(glow,Math.max(2.6,5.8-o.mag),new THREE.Color(o.color),nf,1);
+else s=sp(glow,SZ[k]||2.5,new THREE.Color(o.color),1,1);
+s.position.copy(p);s.userData=o;grp.add(s);objs.push(s);
+if(k!="starlink"&&!(k=="star"&&(o.mag>2.3||nf<.2))){const l=label(o.name,k=="star"?"#cfe0ff":"#ffffff");l.position.copy(p).add(new THREE.Vector3(0,(k=="sun"?9:5)+0,0));l.scale.set(14,3.5,1);grp.add(l)}}
+let R0=null;
+function build(){R0=compute(Date.now()+TO);const ea=L.ds?-30:R0.sunAlt,nf=cl((-ea-2)/12,0,1);skyCol(ea);
+while(grp.children.length){const c=grp.children.pop();if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose()}objs=[];
+const pa=mwGeo.attributes.position;MW.forEach((m,i)=>{const[al,az]=altaz(m[0],m[1],R0.lst,lat),v=pos(al,az,R*.97);pa.setXYZ(i,v.x,v.y,v.z)});pa.needsUpdate=true;mw.visible=!!L.mw;mw.material.opacity=.6*nf;
+if(L.con){const arr=[];CON.forEach(c=>{const pts=new Set();c.ch.forEach(ch=>{for(let i=0;i<ch.length-1;i++){const a=R0.st[ch[i]],b=R0.st[ch[i+1]];if(!a||!b)continue;pts.add(a);pts.add(b);const va=pos(a.alt,a.az,R*.95),vb=pos(b.alt,b.az,R*.95);arr.push(va.x,va.y,va.z,vb.x,vb.y,vb.z)}});
+if(pts.size){let x=0,y=0,z=0;pts.forEach(q=>{const v=pos(q.alt,q.az,1);x+=v.x;y+=v.y;z+=v.z});const v=new THREE.Vector3(x,y,z).normalize().multiplyScalar(R*.9);
+if(v.y>0&&nf>.2){const l=label(c.n+"자리","#8fb0ff");l.position.copy(v).add(new THREE.Vector3(0,-5,0));grp.add(l)}}});
+const lg=new THREE.BufferGeometry();lg.setAttribute("position",new THREE.Float32BufferAttribute(arr,3));grp.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x5b7cc0,transparent:true,opacity:.6*nf})))}
+R0.out.concat(EX()).forEach(o=>{const ly=layerOf(o);if(ly&&!L[ly])return;addObj(o,nf)});
+if(picked){const m=R0.out.concat(EX()).find(d=>d.id==picked.id);if(m)show(m)}}
+function show(o){picked=o;const i=document.getElementById("info");i.style.display="block";document.getElementById("hint").style.display="none";
+const dir=["북","북동","동","남동","남","남서","서","북서"][Math.round(o.az/45)%8];
+i.innerHTML=`<b>${o.name}</b> <span style="opacity:.7">${o.alt>=0?"지금 하늘에 있음":"지평선 아래(안 보임)"}</span><br>고도 ${o.alt.toFixed(1)}° · 방위 ${o.az.toFixed(1)}° (${dir})<br>거리: ${o.dist}<br>${o.note}`}
+// ---------- 조작 ----------
+let yaw=Math.PI,pitch=.35,gyro=false;const ptr=new Map();let pd=0,mv=0;
 function apply(){cam.rotation.set(pitch,-yaw,0)}
-ren.domElement.addEventListener("pointerdown",e=>{dx0=e.clientX;dy0=e.clientY;mv=0});
-ren.domElement.addEventListener("pointermove",e=>{if(e.buttons==0&&e.pointerType=="mouse")return;if(dx0===undefined)return;const f=cam.fov/innerHeight*D;
-if(!gyro){yaw+=(e.clientX-dx0)*f*-1;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-dy0)*f*-1));apply()}mv+=Math.abs(e.clientX-dx0)+Math.abs(e.clientY-dy0);dx0=e.clientX;dy0=e.clientY});
-ren.domElement.addEventListener("pointerup",e=>{dx0=undefined;if(mv<8){const r=new THREE.Raycaster(),v=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);r.setFromCamera(v,cam);const h=r.intersectObjects(objs)[0];if(h)show(h.object.userData)}});
-addEventListener("wheel",e=>{cam.fov=Math.max(25,Math.min(90,cam.fov+e.deltaY*.05));cam.updateProjectionMatrix()});
+const dist2=()=>{const a=[...ptr.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
+const cv=ren.domElement;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});mv=0;if(ptr.size==2)pd=dist2()});
+cv.addEventListener("pointermove",e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+if(ptr.size==2){const d=dist2();cam.fov=cl(cam.fov*pd/d,15,90);cam.updateProjectionMatrix();pd=d;mv+=99}
+else if(!gyro){const f=cam.fov/innerHeight*D;yaw-=dx*f;pitch=cl(pitch+dy*f,-1.5,1.5);apply()}mv+=Math.abs(dx)+Math.abs(dy)});
+cv.addEventListener("pointerup",e=>{const was=ptr.size==1&&mv<8;ptr.delete(e.pointerId);if(was)pick(e.clientX,e.clientY)});
+cv.addEventListener("pointercancel",e=>ptr.delete(e.pointerId));
+addEventListener("wheel",e=>{cam.fov=cl(cam.fov+e.deltaY*.05,15,90);cam.updateProjectionMatrix()});
+function pick(x,y){cam.updateMatrixWorld();const dir=new THREE.Vector3(x/innerWidth*2-1,-(y/innerHeight)*2+1,.5).unproject(cam).sub(cam.position).normalize();
+let b=null,bd=1e9;objs.forEach(s=>{const a=Math.acos(cl(s.position.clone().normalize().dot(dir),-1,1))/D;if(a<bd){bd=a;b=s}});
+if(b&&bd<cl(cam.fov/12,2,6))show(b.userData)}
 addEventListener("resize",()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
-// 나침반(기기 방향) 모드
 const q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),eu=new THREE.Euler();
-function onOri(e){if(!gyro||e.alpha==null)return;let al=e.alpha;if(e.webkitCompassHeading!=null)al=360-e.webkitCompassHeading;
-eu.set(e.beta*D,al*D,-e.gamma*D,"YXZ");cam.quaternion.setFromEuler(eu).multiply(q1)}
+function onOri(e){if(!gyro||e.alpha==null)return;let al=e.alpha;if(e.webkitCompassHeading!=null)al=360-e.webkitCompassHeading;eu.set(e.beta*D,al*D,-e.gamma*D,"YXZ");cam.quaternion.setFromEuler(eu).multiply(q1)}
 document.getElementById("gyro").onclick=async()=>{const b=document.getElementById("gyro");
-if(gyro){gyro=false;b.textContent="📱 나침반 모드";cam.rotation.order="YXZ";apply();return}
+if(gyro){gyro=false;b.textContent="📱 나침반 모드";apply();return}
 try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!="granted")return}}catch(e){}
 addEventListener("deviceorientationabsolute",onOri);addEventListener("deviceorientation",onOri);gyro=true;b.textContent="✋ 손가락 모드"};
-// 위치
-function setLoc(){document.getElementById("loc").innerHTML=`📍 ${place}<br>${lat.toFixed(2)}°, ${lon.toFixed(2)}° · ${new Date().toLocaleTimeString("ko-KR")}`;build();fx()}
-let lastK="",lastFx=0;
-async function fx(){const k=lat+","+lon;if(k==lastK&&Date.now()-lastFx<20000)return;lastK=k;lastFx=Date.now();
-try{const r=await fetch("/api/objects?lat="+lat+"&lon="+lon);if(r.ok){EXTRA=await r.json();build()}}catch(e){}}
-if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;place="내 현재 위치";setLoc()},()=>{place="서울(위치 권한 없음→기본값)";setLoc()},{timeout:8000});else setLoc();
+// 레이어 칩
+const chips=document.getElementById("chips");
+[["ds","낮에도 별"],["con","별자리선"],["mw","은하수"],["sat","위성"],["ast","소행성·혜성"],["sl","스타링크"]].forEach(([k,t])=>{const b=document.createElement("button");b.className="chip"+(L[k]?" on":"");b.textContent=t;
+b.onclick=()=>{L[k]=L[k]?0:1;b.classList.toggle("on",!!L[k]);build();if(k=="sl"&&L.sl)fx(true)};chips.appendChild(b)});
+[["−3시간",-3],["지금",0],["+3시간",3]].forEach(([t,h])=>{const b=document.createElement("button");b.className="chip on";b.textContent="⏱ "+t;b.onclick=()=>{TO=h?TO+h*36e5:0;setLoc(true)};chips.appendChild(b)});
+// 위치 + 서버 데이터
+let lastK="",lastFx=0;const stEl={t:"서버 연결 중…"};
+async function fx(force){const k=lat.toFixed(2)+","+lon.toFixed(2)+L.sl;if(!force&&k==lastK&&Date.now()-lastFx<20000)return;lastK=k;lastFx=Date.now();
+try{const r=await fetch(`/api/objects?lat=${lat}&lon=${lon}&starlink=${L.sl?1:0}`);if(!r.ok)throw 0;EXTRA=await r.json();stEl.t=`위성 ${EXTRA.filter(o=>layerOf(o)=="sat").length} · 소행성/혜성 ${EXTRA.filter(o=>layerOf(o)=="ast").length}`+(L.sl?` · 스타링크 ${EXTRA.filter(o=>o.kind=="starlink").length}`:"");setLoc(true)}catch(e){stEl.t="서버 데이터 없음(행성·별만 표시)";setLoc(true)}}
+function setLoc(skip){document.getElementById("loc").innerHTML=`📍 ${place}<br>${lat.toFixed(2)}°, ${lon.toFixed(2)}° · ${new Date(Date.now()+TO).toLocaleTimeString("ko-KR")}${TO?" (시뮬레이션)":""}<br><span style="opacity:.75">${stEl.t}</span>`;build();if(!skip)fx()}
+if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lon=p.coords.longitude;place="내 현재 위치";setLoc()},()=>{place="서울(위치 권한 없음→기본값)";setLoc()},{timeout:8000});
 setLoc();setInterval(setLoc,30000);
 apply();(function loop(){requestAnimationFrame(loop);ren.render(scene,cam)})();
 </script></body></html>
